@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "bulgu"
 version = "0.1.0"
 description = "Windows 11 için yerel, Türkçe uyumlu belge içeriği arama"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "PySide6-Essentials>=6.7",
     "pypdf>=5",

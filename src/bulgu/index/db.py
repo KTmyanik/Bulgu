@@ -46,6 +46,8 @@ _MIGRATIONS: list[str] = [
         contentless_delete = 1,
         tokenize = 'trigram'
     );
+    -- Ad sütunundaki eşleşme gövdedekinden 4 kat değerli; ORDER BY rank böylece hızlı çalışır.
+    INSERT INTO fts(fts, rank) VALUES('rank', 'bm25(4.0, 1.0)');
     CREATE TABLE search_history (
         id     INTEGER PRIMARY KEY,
         query  TEXT NOT NULL UNIQUE,
