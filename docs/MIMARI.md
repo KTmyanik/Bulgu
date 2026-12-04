@@ -16,7 +16,7 @@ yazarak dosyayı birkaç saniye içinde bulur ve açar.
 
 | MVP'de var | MVP'de yok (sonraki aşamalar) |
 |---|---|
-| TXT, SQL, CSV, LOG, MD, JSON, XML | Taranmış PDF ve görsellerde OCR |
+| TXT, SQL, CSV, LOG, MD, JSON, XML ve kod dosyaları (py, ps1, cs, js…) | Taranmış PDF ve görsellerde OCR |
 | PDF (metin katmanı olan), DOCX, XLSX | Anlamsal (yapay zekâ) arama |
 | Seçilen klasörleri tarama, hariç tutma kuralları | E-posta arşivleri (PST/MSG), eski .doc/.xls |
 | Türkçe uyumlu tam metin arama, vurgulu parçalar | Ağ paylaşımlarını izleme (yalnızca periyodik tarama var, bkz. 12.3) |
@@ -256,7 +256,7 @@ uzlaştırma taraması da yapılır.
 | `kredi limit` | ikisini de içeren dosyalar |
 | `"risk değerlendirmesi"` | tam ifade |
 | `kredi -taslak` | "taslak" geçmeyenler |
-| `tür:pdf`, `tür:xlsx,docx` | dosya türü |
+| `tür:pdf`, `tür:excel,word`, `tür:xlsx` | dosya türü: grup (`pdf`, `word`, `excel`, `sql`, `kod`, `metin`, `veri`) ya da uzantı |
 | `klasör:Raporlar` | yolunda "Raporlar" geçenler |
 | `ad:bütçe` | yalnızca dosya adında arar |
 
@@ -360,11 +360,11 @@ bulunur, OneDrive'da olup olmamalarına bakılmaz.
 
 | Risk | Ne yapılacak |
 |---|---|
-| **Veri politikası.** İndeks, kurum belgelerinin düz metnini ayrı bir dosyada tutar. Bu, şirketin bilgi güvenliği ya da KVKK kurallarına takılabilir | Kurum bilgisayarında kullanmadan önce BT birimine sorulmalı. Aşama 4'te indeksi Windows DPAPI ile şifreleme seçeneği değerlendirilecek |
+| **Veri politikası.** İndeks, kurum belgelerinin düz metnini ayrı bir dosyada tutar. Bu, şirketin bilgi güvenliği ya da KVKK kurallarına takılabilir | Kurum bilgisayarında kullanmadan önce BT birimine sorulmalı. İndeks şifrelemesi değerlendirildi, yapılmadı (bkz. 12.5) |
 | **Antivirüs/EDR.** Binlerce belgeyi hızla okuyan imzasız bir exe, fidye yazılımına benzer davranış gösterir | Düşük hızda okuma (yukarıdaki önlemler), tek dosya yerine **klasör çıktısı** (`COLLECT`). Panolog README'sinde `%TEMP%`'ten çalıştırma engeli zaten not edilmişti |
 | **Uygulama kısıtlaması (AppLocker).** Kullanıcı klasöründen exe çalıştırılamayabilir | Çözümü bizde değil; BT onayı gerekir. README'de belirtilecek |
-| **Ağ paylaşımları** (`\\sunucu\paylaşım`, eşlenmiş sürücüler) | Kök olarak eklenebilir, ama izlenmez, yalnızca periyodik taranır (varsayılan günde bir). Erişilemediğinde kayıtları silinmez. VPN'deyken taranmaz |
-| **Profil boyutu.** Gezici (roaming) profillerde büyük dosyalar sorun çıkarır | İndeks `%LOCALAPPDATA%`'da durur, gezici profile girmez. Konumu ayarlardan değiştirilebilir |
+| **Ağ paylaşımları** (`\\sunucu\paylaşım`, eşlenmiş sürücüler) | Kök olarak eklenebilir, ama izlenmez, yalnızca periyodik taranır (varsayılan günde bir). Erişilemediğinde kayıtları silinmez. VPN algılanmaz: yavaş bağlantıda tarama uzun sürer, bu yüzden aralık ayarlanabilir |
+| **Profil boyutu.** Gezici (roaming) profillerde büyük dosyalar sorun çıkarır | İndeks `%LOCALAPPDATA%`'da durur, gezici profile girmez. Konum değiştirme MVP'de yok |
 | **Depo herkese açık** | `tests/data` altına yalnızca uydurma içerikli örnek dosyalar konur, kurum belgesi asla konmaz |
 
 ### 12.4 Tepsi ve kısayol
@@ -377,3 +377,17 @@ bulunur, OneDrive'da olup olmamalarına bakılmaz.
 - Pencere açılınca imleç arama kutusundadır. `Esc` gizler, son arama ve sonuçlar korunur.
 - "Windows ile başlat" seçeneği Panolog'daki gibi `HKCU\...\Run` ile çalışır; yönetici yetkisi
   gerektirmez.
+
+### 12.5 İndeks şifrelemesi (değerlendirme)
+
+Sonuç: **MVP'de yapılmadı.** Nedenleri:
+
+- Python'un `sqlite3` modülü şifreleme desteklemez. SQLCipher gibi bir derleme gerekir; bu da
+  FTS5 trigram desteğiyle birlikte paketlenip bakımı yapılması gereken ayrı bir ikili demektir.
+- Yalnızca `contents` tablosundaki metni DPAPI ile şifrelemek yetmez: FTS indeksindeki trigram
+  verisi metnin büyük kısmını yeniden kurmaya yeter.
+- Asıl risk (kayıp ya da çalınan dizüstü) disk şifrelemesiyle karşılanır. Kurum bilgisayarlarında
+  BitLocker genellikle açıktır; indeks dosyası da kullanıcının kendi profilindedir.
+
+Kurum gerektirirse sonraki adım SQLCipher tabanlı bir derlemedir; anahtar DPAPI ile kullanıcıya
+bağlanır.
