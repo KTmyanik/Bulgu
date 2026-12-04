@@ -39,6 +39,9 @@ REASON_LABELS = {
 class Limits:
     max_text_bytes: int = 20 * 1024 * 1024
     max_chars: int = 5_000_000
+    # Kod ve veri dosyaları (JSON, XML, betik): büyükleri çoğunlukla üretilmiş çıktı ya da
+    # paket içeriğidir; baştan bu kadarı yeter, indeks şişmez.
+    code_max_chars: int = 1_000_000
     xlsx_max_cells: int = 200_000
 
 

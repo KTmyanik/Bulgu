@@ -145,3 +145,17 @@ def test_supported():
     assert registry.is_supported("Rapor.PDF")
     assert not registry.is_supported("resim.png")
     assert not registry.is_supported(".gitignore")
+
+
+def test_code_and_data_files_are_capped(tmp_path):
+    py = tmp_path / "uretilmis.py"
+    py.write_text("x = 1\n" * 1000, encoding="utf-8")
+    js = tmp_path / "veri.json"
+    js.write_text('{"a": "' + "b" * 5000 + '"}', encoding="utf-8")
+    txt = tmp_path / "not.txt"
+    txt.write_text("x = 1\n" * 1000, encoding="utf-8")
+    lim = Limits(code_max_chars=100)
+    r = registry.extract(str(py), lim)
+    assert r.truncated and len(r.text) <= 100
+    assert registry.extract(str(js), lim).truncated
+    assert not registry.extract(str(txt), lim).truncated  # düz metin sınırlanmaz

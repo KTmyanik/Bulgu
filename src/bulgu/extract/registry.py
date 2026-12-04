@@ -1,6 +1,7 @@
 """Uzantı → extractor eşlemesi ve tek giriş noktası."""
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Callable
 
 from . import docx, pdf, plaintext, structured, xlsx
@@ -48,5 +49,12 @@ def is_supported(name: str) -> bool:
     return ext_of(name) in SUPPORTED_EXTS
 
 
+CAPPED_EXTS = frozenset(CODE_EXTS | {"json", "xml"})
+
+
 def extract(path: str, limits: Limits) -> ExtractResult:
-    return EXTRACTORS[ext_of(path)](path, limits)
+    ext = ext_of(path)
+    if ext in CAPPED_EXTS and limits.code_max_chars < limits.max_chars:
+        cap = limits.code_max_chars
+        limits = replace(limits, max_chars=cap, max_text_bytes=min(limits.max_text_bytes, cap * 4))
+    return EXTRACTORS[ext](path, limits)

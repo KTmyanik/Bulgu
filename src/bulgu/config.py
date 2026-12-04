@@ -25,6 +25,24 @@ DEFAULT_EXCLUDES = [
     "ProgramData",
     "~$*",
     "*.tmp",
+    # Paket ve araç önbellekleri: binlerce dosya, aranacak bilgi yok, indeksi şişirir.
+    "anaconda3",
+    "miniconda3",
+    ".conda",
+    "site-packages",
+    "dist-packages",
+    "bower_components",
+    ".npm",
+    ".cache",
+    ".gradle",
+    ".m2",
+    ".nuget",
+    ".tox",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".idea",
+    ".vs",
+    "*.min.js",
 ]
 
 

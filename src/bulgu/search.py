@@ -10,10 +10,12 @@ Sorgu dili:
 """
 from __future__ import annotations
 
+import codecs
 import math
 import re
 import sqlite3
 import time
+import zlib
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -294,37 +296,71 @@ def _merge(spans):
     return out
 
 
+_CHUNK = 256 * 1024  # açılan metin parçası (bayt)
+_OVERLAP = 2000  # parçalar arasında taşınan karakter (sınırdaki eşleşmeler kaybolmasın)
+
+
+def _iter_text(blob: bytes):
+    """Sıkıştırılmış metni parça parça açar: büyük belgede ilk eşleşmeler bulununca durulur."""
+    d = zlib.decompressobj()
+    dec = codecs.getincrementaldecoder("utf-8")("replace")
+    data = blob
+    while data:
+        out = d.decompress(data, _CHUNK)
+        data = d.unconsumed_tail
+        text = dec.decode(out)
+        if text:
+            yield text
+    rest = dec.decode(d.flush(), final=True)
+    if rest:
+        yield rest
+
+
 def fill_snippets(conn, hit: Hit, terms: list[str], max_snippets: int = 3,
                   width: int = 220) -> None:
-    text = repo.get_text(conn, hit.id)
-    if not text or not terms:
+    if not terms:
         return
-    norm = normalize(text)  # uzunluk korunur: konumlar orijinal metinde de geçerli
-    spans = find_spans(norm, terms, limit=200)
+    row = conn.execute("SELECT text_z FROM contents WHERE file_id = ?", (hit.id,)).fetchone()
+    if not row:
+        return
+    carry, base, last_page = "", 0, ""
     used_lines: set[int] = set()
-    for s, e in spans:
-        line_start = text.rfind("\n", 0, s) + 1
-        if line_start in used_lines:
-            continue
-        line_end = text.find("\n", e)
-        line_end = len(text) if line_end < 0 else line_end
-        a, b = line_start, line_end
-        if b - a > width:  # uzun satır: eşleşmenin çevresi
-            a = max(line_start, s - width // 2)
-            b = min(line_end, a + width)
-        seg = text[a:b]
-        prefix = "…" if a > line_start else ""
-        suffix = "…" if b < line_end else ""
-        lead = len(seg) - len(seg.lstrip())  # baştaki boşluklar atılınca kayma
-        stripped = seg.strip()
-        seg_spans = [
-            (max(x - lead, 0) + len(prefix), min(y - lead, len(stripped)) + len(prefix))
-            for x, y in find_spans(norm[a:b], terms)
-            if y - lead > 0 and x - lead < len(stripped)
-        ]
-        page = _PAGE.findall(text, 0, s)
-        location = f"s.{page[-1]}" if page and hit.ext == "pdf" else ""
-        hit.snippets.append(Snippet(prefix + stripped + suffix, seg_spans, location))
-        used_lines.add(line_start)
-        if len(hit.snippets) >= max_snippets:
-            break
+    for chunk in _iter_text(row[0]):
+        text = carry + chunk
+        wbase = base - len(carry)  # pencerenin belgedeki başlangıcı
+        norm = normalize(text)  # uzunluk korunur: konumlar orijinal metinde de geçerli
+        for s, e in find_spans(norm, terms, limit=200):
+            line_start = text.rfind("\n", 0, s) + 1
+            if wbase + line_start in used_lines:
+                continue
+            line_end = text.find("\n", e)
+            line_end = len(text) if line_end < 0 else line_end
+            a, b = line_start, line_end
+            if b - a > width:  # uzun satır: eşleşmenin çevresi
+                a = max(line_start, s - width // 2)
+                b = min(line_end, a + width)
+            seg = text[a:b]
+            prefix = "…" if a > line_start or (line_start == 0 and wbase > 0) else ""
+            suffix = "…" if b < line_end else ""
+            lead = len(seg) - len(seg.lstrip())  # baştaki boşluklar atılınca kayma
+            stripped = seg.strip()
+            seg_spans = [
+                (max(x - lead, 0) + len(prefix), min(y - lead, len(stripped)) + len(prefix))
+                for x, y in find_spans(norm[a:b], terms)
+                if y - lead > 0 and x - lead < len(stripped)
+            ]
+            location = ""
+            if hit.ext == "pdf":
+                pages = _PAGE.findall(text, 0, s)
+                page = pages[-1] if pages else last_page
+                location = f"s.{page}" if page else ""
+            hit.snippets.append(Snippet(prefix + stripped + suffix, seg_spans, location))
+            used_lines.add(wbase + line_start)
+            if len(hit.snippets) >= max_snippets:
+                return
+        if hit.ext == "pdf":
+            pages = _PAGE.findall(text)
+            if pages:
+                last_page = pages[-1]
+        carry = text[-_OVERLAP:]
+        base += len(chunk)
