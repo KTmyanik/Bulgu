@@ -24,8 +24,8 @@ from .workers import Result, Task, WorkerPool
 
 log = logging.getLogger(__name__)
 
-BATCH = 50  # bu kadar sonuçta bir commit
-FLUSH_S = 1.0
+BATCH = 500  # bu kadar sonuçta bir commit (az commit = az FTS parçası, hızlı yazma)
+FLUSH_S = 3.0
 
 
 @dataclass
@@ -65,6 +65,8 @@ class Indexer:
         self.pause = threading.Event()  # set: kullanıcı duraklattı
         self._pool: WorkerPool | None = None
         self._summary = Summary()
+        self._last_pause_check = 0.0
+        self.conn.execute("PRAGMA cache_size = -65536")  # 64 MB: büyük indekste yazma hızı
 
     # ---- yardımcılar --------------------------------------------------------------------
     @property
@@ -111,16 +113,17 @@ class Indexer:
         return None
 
     def _wait_if_paused(self, stop: threading.Event) -> None:
-        last_check = 0.0
+        """Duraklatma koşullarını en fazla 2 sn'de bir sorar (pil/disk sorguları ucuz değil)."""
         while not stop.is_set():
             now = time.monotonic()
-            if now - last_check < 2 and not self.pause.is_set():
+            if now - self._last_pause_check < 2 and not self.pause.is_set():
                 return
-            last_check = now
+            self._last_pause_check = now
             reason = self.auto_pause_reason()
             if reason is None:
                 return
             self._progress(Progress("duraklatildi", message=reason))
+            self._last_pause_check = 0.0  # sürdürülünce hemen yeniden sor
             stop.wait(3)
 
     # ---- tam tarama ---------------------------------------------------------------------

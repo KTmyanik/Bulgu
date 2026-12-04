@@ -133,7 +133,7 @@ def upsert_file(
     """
     seen = seen_at or now_iso()
     indexed_at = now_iso() if status in (INDEXED, PARTIAL, FAILED, SKIPPED) else None
-    row = conn.execute("SELECT id FROM files WHERE path = ?", (path,)).fetchone()
+    row = conn.execute("SELECT id, status FROM files WHERE path = ?", (path,)).fetchone()
     if row:
         file_id = row[0]
         conn.execute(
@@ -142,19 +142,24 @@ def upsert_file(
             (root_id, path, name, ext, size, mtime_ns, hash, status, reason, indexed_at, seen,
              file_id),
         )
-        conn.execute("DELETE FROM fts WHERE rowid = ?", (file_id,))
+        if row[1] != PENDING:  # bekleyen kayıtların FTS satırı yoktur
+            conn.execute("DELETE FROM fts WHERE rowid = ?", (file_id,))
     else:
         file_id = conn.execute(
             "INSERT INTO files(root_id, path, name, ext, size, mtime_ns, hash, status, reason, "
             "indexed_at, seen_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
             (root_id, path, name, ext, size, mtime_ns, hash, status, reason, indexed_at, seen),
         ).lastrowid
+    if status == PENDING:
+        # Bekleyen dosya henüz indekse girmez: sonucu gelince tek seferde yazılır (bir FTS
+        # ekleme + silme çiftinden kaçınılır; büyük indekste pahalıdır).
+        return file_id
     if text:
         conn.execute(
             "INSERT OR REPLACE INTO contents(file_id, text_z) VALUES(?, ?)",
             (file_id, zlib.compress(text.encode("utf-8"), 6)),
         )
-    else:
+    elif row:
         conn.execute("DELETE FROM contents WHERE file_id = ?", (file_id,))
     conn.execute(
         "INSERT INTO fts(rowid, name, body) VALUES(?, ?, ?)",
@@ -172,6 +177,9 @@ def move_file(
         "UPDATE files SET root_id=?, path=?, name=?, ext=?, seen_at=? WHERE id=?",
         (root_id, path, name, ext, seen_at, file_id),
     )
+    status = conn.execute("SELECT status FROM files WHERE id = ?", (file_id,)).fetchone()
+    if status is None or status[0] == PENDING:
+        return  # bekleyen kaydın FTS satırı yok; sonucu gelince yazılır
     text = get_text(conn, file_id)
     conn.execute("DELETE FROM fts WHERE rowid = ?", (file_id,))
     conn.execute(
