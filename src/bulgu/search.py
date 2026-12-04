@@ -160,28 +160,36 @@ def search(
     post_filter = bool(short or q.folders or [t for t in q.negative if len(t) < MIN_TERM])
     fetch = limit + 1 if not (post_filter or q.exts) else max(limit * 20, 5000)
     cols = "f.id, f.path, f.name, f.ext, f.size, f.mtime_ns, f.status, f.reason"
-    params: list = []
-    if expr is not None:
-        sql = (
-            f"SELECT {cols}, m.rank FROM (SELECT rowid, rank FROM fts WHERE fts MATCH ? "
-            f"ORDER BY rank LIMIT ?) m JOIN files f ON f.id = m.rowid"
-        )
-        params = [expr, fetch]
-    else:  # yalnızca tür/klasör filtresi: en yeni dosyalar
-        sql = f"SELECT {cols}, 0 FROM files f"
-    where = []
+    ext_sql, ext_params = "", []
     if q.exts:
-        where.append(f"f.ext IN ({','.join('?' * len(q.exts))})")
-        params += sorted(q.exts)
-    if where:
-        sql += " WHERE " + " AND ".join(where)
-    if expr is None:
-        sql += " ORDER BY f.mtime_ns DESC LIMIT ?"
-        params.append(fetch)
+        ext_sql = f" AND f.ext IN ({','.join('?' * len(q.exts))})"
+        ext_params = sorted(q.exts)
+    broad = False
     try:
-        rows = conn.execute(sql, params).fetchall()
+        if expr is None:  # yalnızca tür/klasör filtresi: en yeni dosyalar
+            sql = f"SELECT {cols}, 0 FROM files f WHERE 1{ext_sql} ORDER BY f.mtime_ns DESC LIMIT ?"
+            rows = conn.execute(sql, ext_params + [fetch]).fetchall()
+        else:
+            # bm25 bütün eşleşmeler için hesaplanır; on binlerce eşleşmede yarım saniyeyi aşar.
+            # Önce ucuz bir yoklama: eşleşme çok fazlaysa puanlama atlanır.
+            probe = conn.execute(
+                "SELECT count(*) FROM (SELECT rowid FROM fts WHERE fts MATCH ? LIMIT ?)",
+                (expr, BROAD),
+            ).fetchone()[0]
+            broad = probe >= BROAD
+            if not broad:
+                sql = (
+                    f"SELECT {cols}, m.rank FROM (SELECT rowid, rank FROM fts WHERE fts MATCH ? "
+                    f"ORDER BY rank LIMIT ?) m JOIN files f ON f.id = m.rowid WHERE 1{ext_sql}"
+                )
+                rows = conn.execute(sql, [expr, fetch] + ext_params).fetchall()
+            else:
+                rows = _broad_rows(conn, q, expr, cols, ext_sql, ext_params, fetch)
     except sqlite3.OperationalError as exc:
         return Response([], q, error=f"Sorgu çalıştırılamadı: {exc}", notes=notes)
+    if broad:
+        notes.append("Çok fazla eşleşme: adında geçenler ve en yeni dosyalar gösteriliyor. "
+                     "Daraltmak için sözcük ya da tür:/klasör: ekleyin.")
 
     now = time.time()
     hits: list[Hit] = []
@@ -192,7 +200,12 @@ def search(
         rank = r[8] or 0.0
         age_days = max(0.0, (now - r[5] / 1e9) / 86400)
         recency = math.exp(-age_days / 365)
-        score = (-rank) * (1 + 0.3 * recency) if expr is not None else recency
+        if broad:  # r[8]: adında geçiyorsa 1
+            score = rank + recency
+        elif expr is not None:
+            score = (-rank) * (1 + 0.3 * recency)
+        else:
+            score = recency
         hits.append(Hit(r[0], r[1], r[2], r[3], r[4], datetime.fromtimestamp(r[5] / 1e9),
                         r[6], r[7], score))
 
@@ -209,6 +222,37 @@ def search(
             fill_snippets(conn, h, terms)
     return Response(hits, q, notes=notes, truncated=truncated,
                     elapsed_ms=(time.perf_counter() - started) * 1000)
+
+
+BROAD = 5000  # bundan çok eşleşmede alaka puanı hesaplanmaz
+BROAD_FETCH = 3000
+
+
+def _broad_rows(conn, q: Query, expr: str, cols: str, ext_sql: str, ext_params: list,
+                fetch: int) -> list:
+    """Çok geniş sorgu: adında geçenler (puanlı) + en son indekslenen eşleşmeler."""
+    seen: set[int] = set()
+    rows = []
+    name_expr = f"name : ({expr})" if " NOT " not in expr else None
+    if name_expr:
+        try:
+            for r in conn.execute(
+                f"SELECT {cols}, 1 FROM (SELECT rowid FROM fts WHERE fts MATCH ? LIMIT 500) m "
+                f"JOIN files f ON f.id = m.rowid WHERE 1{ext_sql}",
+                [name_expr] + ext_params,
+            ):
+                seen.add(r[0])
+                rows.append(r)
+        except sqlite3.OperationalError:
+            pass
+    for r in conn.execute(
+        f"SELECT {cols}, 0 FROM fts JOIN files f ON f.id = fts.rowid "
+        f"WHERE fts MATCH ?{ext_sql} ORDER BY fts.rowid DESC LIMIT ?",
+        [expr] + ext_params + [max(fetch, BROAD_FETCH)],
+    ):
+        if r[0] not in seen:
+            rows.append(r)
+    return rows
 
 
 def _post_filter(conn, hits: list[Hit], short: list[str], short_neg: list[str],
