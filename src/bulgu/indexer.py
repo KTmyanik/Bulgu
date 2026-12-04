@@ -393,31 +393,52 @@ class Indexer:
         return not stop.is_set()
 
     def _write(self, root: repo.Root, entries: dict[int, Entry], results: list[Result]) -> None:
-        s = self._summary
         with self.conn:
             for res in results:
                 e = entries[res.id]
-                common = dict(root_id=root.id, path=e.path, name=e.name, ext=e.ext,
-                              size=e.size, mtime_ns=e.mtime_ns, hash=res.hash)
-                if res.unchanged:
-                    row = repo.get_file(self.conn, e.path)
-                    if row:
-                        repo.update_mtime(self.conn, row.id, e.size, e.mtime_ns, repo.now_iso())
-                    s.unchanged += 1
-                elif res.reason == base.GONE:
-                    repo.delete_path(self.conn, e.path)
-                    s.deleted += 1
-                elif res.reason:
-                    status = repo.SKIPPED if res.reason == base.TOO_LARGE else repo.FAILED
-                    repo.upsert_file(self.conn, status=status, reason=res.reason, **common)
-                    s.failed += 1
-                    log.info("okunamadı: %s (%s %s)", e.path, res.reason, res.detail)
-                else:
-                    status = repo.PARTIAL if res.truncated else repo.INDEXED
-                    reason = base.TRUNCATED if res.truncated else None
-                    repo.upsert_file(self.conn, status=status, reason=reason, text=res.text,
-                                     **common)
-                    s.indexed += 1
+                # Her dosya kendi kayıt noktasında: beklenmeyen bir hata yalnızca o dosyayı
+                # etkiler, taramanın tamamını düşürmez.
+                self.conn.execute("SAVEPOINT dosya")
+                try:
+                    self._write_one(root, e, res)
+                    self.conn.execute("RELEASE dosya")
+                except Exception:
+                    self.conn.execute("ROLLBACK TO dosya")
+                    self.conn.execute("RELEASE dosya")
+                    log.exception("yazılamadı: %s", e.path)
+                    try:
+                        repo.upsert_file(
+                            self.conn, root_id=root.id, path=e.path, name=e.name, ext=e.ext,
+                            size=e.size, mtime_ns=e.mtime_ns, hash=res.hash,
+                            status=repo.FAILED, reason=base.ERROR,
+                        )
+                    except Exception:
+                        log.exception("hata kaydı da yazılamadı: %s", e.path)
+                    self._summary.failed += 1
+
+    def _write_one(self, root: repo.Root, e: Entry, res: Result) -> None:
+        s = self._summary
+        common = dict(root_id=root.id, path=e.path, name=e.name, ext=e.ext,
+                      size=e.size, mtime_ns=e.mtime_ns, hash=res.hash)
+        if res.unchanged:
+            row = repo.get_file(self.conn, e.path)
+            if row:
+                repo.update_mtime(self.conn, row.id, e.size, e.mtime_ns, repo.now_iso())
+            s.unchanged += 1
+        elif res.reason == base.GONE:
+            repo.delete_path(self.conn, e.path)
+            s.deleted += 1
+        elif res.reason:
+            status = repo.SKIPPED if res.reason == base.TOO_LARGE else repo.FAILED
+            repo.upsert_file(self.conn, status=status, reason=res.reason, **common)
+            s.failed += 1
+            log.info("okunamadı: %s (%s %s)", e.path, res.reason, res.detail)
+        else:
+            status = repo.PARTIAL if res.truncated else repo.INDEXED
+            reason = base.TRUNCATED if res.truncated else None
+            repo.upsert_file(self.conn, status=status, reason=reason, text=res.text,
+                             **common)
+            s.indexed += 1
 
 
 def _is_under(child: str, parent: str) -> bool:

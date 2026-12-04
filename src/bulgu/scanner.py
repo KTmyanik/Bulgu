@@ -59,6 +59,8 @@ def entry_for(path: str, excluder: Excluder | None = None, root: str | None = No
     bilerek seçtiği bir kök (ör. AppData altındaki bir klasör) kuralların dışında kalır.
     """
     name = os.path.basename(path)
+    if not _encodable(path):
+        return None
     if not is_supported(name) or (excluder and _excluded_anywhere(path, excluder, root)):
         return None
     try:
@@ -70,6 +72,14 @@ def entry_for(path: str, excluder: Excluder | None = None, root: str | None = No
     attrs = getattr(st, "st_file_attributes", 0)
     return Entry(path, name, ext_of(name), st.st_size, st.st_mtime_ns,
                  bool(attrs & winapi.CLOUD_ONLY_MASK))
+
+
+def _encodable(text: str) -> bool:
+    try:
+        text.encode("utf-8")
+        return True
+    except UnicodeEncodeError:
+        return False
 
 
 def _excluded_anywhere(path: str, excluder: Excluder, root: str | None = None) -> bool:
@@ -109,6 +119,11 @@ def scan(
             for de in it:
                 path = winapi.strip_long_prefix(de.path)
                 name = de.name
+                if not _encodable(path):
+                    # Geçersiz UTF-16 içeren ad (nadir): veritabanına yazılamaz, atlanır.
+                    if on_error:
+                        on_error(path.encode("utf-8", "replace").decode(), OSError("geçersiz ad"))
+                    continue
                 try:
                     if de.is_symlink() or de.is_junction():
                         continue

@@ -350,9 +350,9 @@ bulunur, OneDrive'da olup olmamalarına bakılmaz.
 |---|---|
 | İlk indeksleme saatler sürebilir | Kaldığı yerden devam eder: kapatılıp açılınca baştan başlamaz. İşçi süreçler **düşük CPU ve G/Ç önceliğiyle** çalışır |
 | Bilgisayarı yavaşlatmamalı | Varsayılan 2 işçi süreç. Pil modunda ve tam ekran uygulama (sunum, toplantı) varken duraklar |
-| İndeks büyüklüğü (trigram) | Tahmini 2–6 GB. Ayarlarda boyut ve dosya türüne göre dağılım gösterilir, disk 2 GB'ın altına inince indeksleme durur. Sayılar Aşama 1'de gerçek klasörde ölçülüp bu tabloya yazılacak |
+| İndeks büyüklüğü (trigram) | Ölçülen: 250.000 dosya / 764 MB metin → 2,35 GB (bkz. 12.5). Ayarlarda boyut ve dosya türüne göre dağılım gösterilir, disk 2 GB'ın altına inince indeksleme durur |
 | Büyük Excel ve log dosyaları | Tür başına sınır: XLSX 200.000 hücre, LOG/CSV 20 MB. Sınırı aşan dosya "kısmi" indekslenir |
-| Arama hızı | 250.000 dosyada hedef 500 ms. Aşama 1'de ölçülecek, tutmazsa sonuçlar sayfalı getirilir |
+| Arama hızı | 250.000 dosyada hedef 500 ms; ölçülen 30–430 ms (bkz. 12.5). Arama ayrı iş parçacığında çalışır, yazarken arayüz donmaz |
 | Gereksiz dosyalar | Varsayılan hariç tutma listesi: `node_modules`, `.git`, `.venv`, `__pycache__`, `$RECYCLE.BIN`, `AppData`, `Windows`, `Program Files*`, Office kilit dosyaları `~$*` |
 | Uzun yollar | 260 karakteri aşan yollar `\\?\` önekiyle okunur |
 
@@ -360,7 +360,7 @@ bulunur, OneDrive'da olup olmamalarına bakılmaz.
 
 | Risk | Ne yapılacak |
 |---|---|
-| **Veri politikası.** İndeks, kurum belgelerinin düz metnini ayrı bir dosyada tutar. Bu, şirketin bilgi güvenliği ya da KVKK kurallarına takılabilir | Kurum bilgisayarında kullanmadan önce BT birimine sorulmalı. İndeks şifrelemesi değerlendirildi, yapılmadı (bkz. 12.5) |
+| **Veri politikası.** İndeks, kurum belgelerinin düz metnini ayrı bir dosyada tutar. Bu, şirketin bilgi güvenliği ya da KVKK kurallarına takılabilir | Kurum bilgisayarında kullanmadan önce BT birimine sorulmalı. İndeks şifrelemesi değerlendirildi, yapılmadı (bkz. 12.6) |
 | **Antivirüs/EDR.** Binlerce belgeyi hızla okuyan imzasız bir exe, fidye yazılımına benzer davranış gösterir | Düşük hızda okuma (yukarıdaki önlemler), tek dosya yerine **klasör çıktısı** (`COLLECT`). Panolog README'sinde `%TEMP%`'ten çalıştırma engeli zaten not edilmişti |
 | **Uygulama kısıtlaması (AppLocker).** Kullanıcı klasöründen exe çalıştırılamayabilir | Çözümü bizde değil; BT onayı gerekir. README'de belirtilecek |
 | **Ağ paylaşımları** (`\\sunucu\paylaşım`, eşlenmiş sürücüler) | Kök olarak eklenebilir, ama izlenmez, yalnızca periyodik taranır (varsayılan günde bir). Erişilemediğinde kayıtları silinmez. VPN algılanmaz: yavaş bağlantıda tarama uzun sürer, bu yüzden aralık ayarlanabilir |
@@ -378,7 +378,37 @@ bulunur, OneDrive'da olup olmamalarına bakılmaz.
 - "Windows ile başlat" seçeneği Panolog'daki gibi `HKCU\...\Run` ile çalışır; yönetici yetkisi
   gerektirmez.
 
-### 12.5 İndeks şifrelemesi (değerlendirme)
+### 12.5 Ölçümler (5 Aralık 2026)
+
+`tools/perf.py` ile sentetik 250.000 dosya (764 MB; %35 TXT, %20 SQL, %15 CSV, %10 JSON,
+%10 kod, %7 DOCX, %3 XLSX), 2 düşük öncelikli işçi süreç:
+
+| Ölçüm | Değer |
+|---|---|
+| İlk indeksleme | 459 sn (545 dosya/sn) |
+| Değişiklik yokken yeniden tarama | 3,7 sn |
+| İndeks boyutu | 2,35 GB (metnin ~3 katı) |
+
+Arama (medyan, 100 sonuç ve 40 sonucun vurgulu parçalarıyla):
+
+| Sorgu | Süre |
+|---|---|
+| `kredi limit`, `sp_Rapor`, `bütçe tür:excel` (çok geniş) | 85–125 ms |
+| `ışık`, `ad:rapor_1`, `klasör:… rapor` | 30–50 ms |
+| `"risk değerlendirme"` (tam ifade, çok geniş) | 320 ms |
+| `müşteri -fatura` (hariç tutma, çok geniş) | 430 ms |
+| Nadir sözcük | 3 ms |
+
+Ölçüm sırasında bulunup düzeltilenler:
+
+- Düz metin okuyucu her dosya için 20 MB'lık tampon ayırıyordu: 79 → 360 dosya/sn.
+- Bekleyen dosyalar FTS'e yazılıp sonra siliniyordu, duraklatma koşulları her dosyada
+  soruluyordu, commit 50 dosyada birdi: 96 → 545 dosya/sn (büyük indekste).
+- bm25 bütün eşleşmeler için hesaplanıyordu (500–970 ms). 5.000'den fazla eşleşmede puanlama
+  atlanır: adında geçenler ve en son indekslenenler gösterilir, kullanıcıya daraltma önerilir.
+  Bunun bedeli: çok geniş sorgularda sıralama alakaya göre değil, yeniliğe göredir.
+
+### 12.6 İndeks şifrelemesi (değerlendirme)
 
 Sonuç: **MVP'de yapılmadı.** Nedenleri:
 

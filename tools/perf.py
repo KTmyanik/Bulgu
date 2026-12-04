@@ -125,7 +125,7 @@ def main() -> int:
     ix.close()
 
     size = sum(f.stat().st_size for f in paths.db_files() if f.exists())
-    data = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
+    data = conn.execute("SELECT COALESCE(SUM(size), 0) FROM files").fetchone()[0]
     queries = ["kredi limit", "ışık", "IŞIK", '"risk değerlendirme"', "sp_Rapor",
                "nadir_isaret_9973", "bütçe tür:excel", "müşteri -fatura", "klasör:alt00010 rapor",
                "ad:rapor_1", "zzzyokboyle"]

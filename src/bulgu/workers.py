@@ -44,6 +44,16 @@ def file_hash(path: str) -> str:
     return h.hexdigest()
 
 
+def clean_text(text: str) -> str:
+    """UTF-8'e çevrilemeyen karakterleri (eşsiz vekil karakterler, ör. JSON'daki yarım
+    "\\ud83d" kaçışı) ve NUL'u temizler. Çoğu metinde hiçbir şey değişmez."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        text = text.encode("utf-8", "replace").decode("utf-8")
+    return text.replace("\x00", " ") if "\x00" in text else text
+
+
 def run_task(task: Task, limits: Limits) -> Result:
     """Tek bir dosyayı işler. İşçi süreçte ve testlerde doğrudan kullanılır."""
     from .extract import registry
@@ -55,7 +65,7 @@ def run_task(task: Task, limits: Limits) -> Result:
             res.unchanged = True
             return res
         out = registry.extract(winapi.long_path(task.path), limits)
-        res.text, res.truncated = out.text, out.truncated
+        res.text, res.truncated = clean_text(out.text), out.truncated
     except ExtractError as exc:
         res.reason, res.detail = exc.reason, exc.detail[:300]
     except FileNotFoundError:

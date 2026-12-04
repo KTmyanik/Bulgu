@@ -204,3 +204,28 @@ def test_process_changes(env):
     d.rename(d2)
     ix.process_changes([("moved", str(d), str(d2))])
     assert [h.path for h in search(conn, "armut").hits] == [str(d2 / "a.txt")]
+
+
+def test_lone_surrogate_in_json_does_not_stop_indexing(env):
+    root, files, conn, ix = env
+    # JSON kaçışı olarak yarım emoji: json.loads eşi olmayan bir vekil karakter üretir.
+    (root / "emoji.json").write_text(r'{"not": "yarım \ud83d emoji ve armut"}', encoding="utf-8")
+    s = ix.run_full()
+    assert s.failed == 0
+    assert names(conn, "armut") == ["emoji.json"]
+
+
+def test_one_failing_write_does_not_stop_the_run(env, monkeypatch):
+    root, files, conn, ix = env
+    real = repo.upsert_file
+
+    def flaky(c, **kw):
+        if kw["name"] == "notlar.txt" and kw["status"] == repo.INDEXED:
+            raise RuntimeError("yapay hata")
+        return real(c, **kw)
+
+    monkeypatch.setattr(repo, "upsert_file", flaky)
+    s = ix.run_full()
+    assert s.failed == 1 and s.indexed == len(files) - 1
+    assert repo.get_file(conn, str(files["txt"])).reason == base.ERROR
+    assert names(conn, "fesih") == ["sozlesme.pdf"]
