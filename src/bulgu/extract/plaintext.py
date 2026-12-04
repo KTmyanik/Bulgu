@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import codecs
+import os
 
 from .base import BINARY, ExtractError, ExtractResult, Limits
 
@@ -39,7 +40,9 @@ def decode_bytes(data: bytes) -> str:
 def read_text(path: str, limits: Limits) -> tuple[str, bool]:
     """(metin, kesildi mi)."""
     with open(path, "rb") as f:
-        data = f.read(limits.max_text_bytes + 1)
+        # read(n) n baytlık tampon ayırır: sınırı değil gerçek boyutu iste.
+        size = os.fstat(f.fileno()).st_size
+        data = f.read(min(size, limits.max_text_bytes) + 1)
     truncated = len(data) > limits.max_text_bytes
     if truncated:
         data = data[: limits.max_text_bytes]

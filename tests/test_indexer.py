@@ -168,6 +168,19 @@ def test_resume_pending(env):
     assert names(conn, "ışık") == ["notlar.txt"]
 
 
+def test_office_save_via_temp_file(env):
+    root, files, conn, ix = env
+    ix.run_full()
+    target = files["docx"]
+    tmp = root / "~WRL0001.tmp"
+    samples.write_docx(tmp, ["Yeni sürüm: ayva bahçesi"])
+    target.unlink()
+    tmp.rename(target)
+    ix.process_changes([("moved", str(tmp), str(target))])
+    assert names(conn, "ayva") == ["Kredi Risk Raporu.docx"]
+    assert names(conn, "kredi riski") == []
+
+
 def test_process_changes(env):
     root, files, conn, ix = env
     ix.run_full()
