@@ -222,6 +222,9 @@ class Indexer:
     ) -> bool:
         """`base_path` altını veritabanıyla eşitler. Yarıda kesilmediyse True."""
         s = self._summary
+        self._wait_if_paused(stop)
+        if stop.is_set():
+            return False
         self._progress(Progress("tarama", root=root.path, current=base_path))
 
         # 1) tara
