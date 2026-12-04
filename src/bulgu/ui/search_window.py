@@ -25,7 +25,8 @@ from .. import APP_NAME, winapi
 from ..extract.base import REASON_LABELS
 from ..extract.registry import TYPE_GROUPS
 from ..index import repository as repo
-from ..search import Hit, search
+from ..search import Hit
+from .searcher import Searcher
 from .icons import ACCENT, app_icon
 
 FILTERS = [
@@ -113,6 +114,12 @@ class SearchWindow(QWidget):
         self.setWindowIcon(app_icon())
         self.resize(820, 600)
         self._hits: list[Hit] = []
+        self._seq = 0
+        self._pending = False
+        self._keep_row = 0
+        self._after_results = None
+        self._searcher = Searcher()
+        self._searcher.done.connect(self._on_results)
         self._status_text = ""
         self._index_text = ""
 
@@ -255,14 +262,30 @@ class SearchWindow(QWidget):
         self.message.setText("Yazmaya başlayın. İpuçları için ? ya da F1.")
 
     def _run(self, keep_selection: bool = False) -> None:
+        """Aramayı arka plandaki arayıcıya gönderir; sonuç `_on_results` ile gelir."""
+        self._timer.stop()
         text = self.box.text().strip()
-        row = self.list.currentRow() if keep_selection else 0
-        self.list.clear()
-        self._hits = []
+        self._seq += 1
+        self._keep_row = self.list.currentRow() if keep_selection else 0
         if not text:
+            self.list.clear()
+            self._hits = []
+            self._pending = False
             self._show_empty_hint()
             return
-        res = search(self.conn, text, limit=100, exts=self._current_exts(), snippets_for=40)
+        self._pending = True
+        self._searcher.request(self._seq, text, self._current_exts())
+        QTimer.singleShot(400, self._show_searching)
+
+    def _show_searching(self) -> None:
+        if self._pending:
+            self.message.setText("Aranıyor…")
+
+    def _on_results(self, seq: int, res) -> None:
+        if seq != self._seq:
+            return  # bu arada yeni bir şey yazıldı
+        self._pending = False
+        self.list.clear()
         self._hits = res.hits
         for h in res.hits:
             item = QListWidgetItem()
@@ -271,7 +294,7 @@ class SearchWindow(QWidget):
             self.list.addItem(item)
             self.list.setItemWidget(item, w)
         if res.hits:
-            self.list.setCurrentRow(min(max(row, 0), len(res.hits) - 1))
+            self.list.setCurrentRow(min(max(self._keep_row, 0), len(res.hits) - 1))
         notes = list(res.notes)
         if res.error:
             notes.insert(0, res.error)
@@ -281,6 +304,21 @@ class SearchWindow(QWidget):
             more = "+" if res.truncated else ""
             notes.insert(0, f"{len(res.hits)}{more} sonuç · {res.elapsed_ms:.0f} ms")
         self.message.setText(" · ".join(notes))
+        action, self._after_results = self._after_results, None
+        if action:
+            action()
+
+    def _when_ready(self, action) -> None:
+        """Enter/Ctrl+Enter: yazılanın sonucu gelmediyse gelince uygula."""
+        if self._timer.isActive():
+            self._run()
+        if self._pending:
+            self._after_results = action
+        else:
+            action()
+
+    def close_searcher(self) -> None:
+        self._searcher.close()
 
     # ---- eylemler -----------------------------------------------------------------------
     def _current_hit(self) -> Hit | None:
@@ -331,13 +369,8 @@ class SearchWindow(QWidget):
                 popup = self.box.completer().popup() if self.box.completer() else None
                 if obj is self.box and popup is not None and popup.isVisible():
                     return False  # geçmiş önerisi seçiliyor
-                if self._timer.isActive():  # yazılan son harfin araması henüz koşmadı
-                    self._timer.stop()
-                    self._run()
-                if mods & Qt.KeyboardModifier.ControlModifier:
-                    self._show_in_folder()
-                else:
-                    self._open_current()
+                ctrl = mods & Qt.KeyboardModifier.ControlModifier
+                self._when_ready(self._show_in_folder if ctrl else self._open_current)
                 return True
             if obj is self.box and key in (Qt.Key.Key_Down, Qt.Key.Key_Up,
                                            Qt.Key.Key_PageDown, Qt.Key.Key_PageUp):

@@ -63,7 +63,7 @@ def test_search_window(qapp, indexed):
     w.box.setText("Akdeniz")
     assert _wait(qapp, lambda: w.list.count() == 2)
     w._filter_group.button(2).click()  # Word
-    assert w.list.count() == 1
+    assert _wait(qapp, lambda: w.list.count() == 1)
     assert "Kredi Risk Raporu.docx" in w.list.itemWidget(w.list.item(0)).text()
     w._copy_path()
     assert QApplication.clipboard().text().endswith("Kredi Risk Raporu.docx")
@@ -71,7 +71,7 @@ def test_search_window(qapp, indexed):
     assert repo.history(conn) == ["Akdeniz"]
     w.box.setText("TL")
     assert _wait(qapp, lambda: "3 karakter" in w.message.text())
-    w.close()
+    w.close_searcher()
 
 
 def test_enter_opens_ctrl_enter_shows_folder(qapp, indexed, monkeypatch):
@@ -85,9 +85,10 @@ def test_enter_opens_ctrl_enter_shows_folder(qapp, indexed, monkeypatch):
     w.present()
     w.box.setText("fesih")  # Enter, gecikmeli aramayı beklemeden çalıştırmalı
     QTest.keyClick(w.box, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+    assert _wait(qapp, lambda: calls == ["folder"])
     QTest.keyClick(w.box, Qt.Key.Key_Return)
-    assert calls == ["folder", "open"]
-    w.close()
+    assert _wait(qapp, lambda: calls == ["folder", "open"])
+    w.close_searcher()
 
 
 def test_settings_dialog_saves(qapp, indexed, tmp_path):

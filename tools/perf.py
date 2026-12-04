@@ -79,12 +79,13 @@ def main() -> int:
     ap.add_argument("--no-generate", action="store_true")
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--keep", action="store_true", help="üretilen klasörü silme")
+    ap.add_argument("--index-dir", help="indeksi bu klasörde oluştur ve silme")
     args = ap.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
     folder = Path(args.dir)
-    home = Path(tempfile.mkdtemp(prefix="bulgu-perf-"))
+    home = Path(args.index_dir) if args.index_dir else Path(tempfile.mkdtemp(prefix="bulgu-perf-"))
     os.environ["BULGU_HOME"] = str(home)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
     from bulgu import config, paths
@@ -151,7 +152,8 @@ def main() -> int:
     for q, n, ms in rows:
         print(f"| `{q}` | {n} | {ms:,.0f} ms |")
     assert second.indexed == 0, "ikinci taramada yeniden indeksleme olmamalı"
-    shutil.rmtree(home, ignore_errors=True)
+    if not args.index_dir:
+        shutil.rmtree(home, ignore_errors=True)
     if not args.no_generate and not args.keep:
         shutil.rmtree(folder, ignore_errors=True)
     return 0

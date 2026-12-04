@@ -197,6 +197,7 @@ class Controller(QObject):
         self.watcher.stop()
         self.hotkey.unregister()
         self.service.stop()
+        self.window.close_searcher()
         self.tray.hide()
         self.conn.close()
         self.app.quit()
