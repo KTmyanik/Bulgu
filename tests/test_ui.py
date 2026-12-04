@@ -74,6 +74,22 @@ def test_search_window(qapp, indexed):
     w.close()
 
 
+def test_enter_opens_ctrl_enter_shows_folder(qapp, indexed, monkeypatch):
+    from bulgu.ui import search_window as sw
+
+    conn, root = indexed
+    calls = []
+    monkeypatch.setattr(sw.os, "startfile", lambda p: calls.append("open"), raising=False)
+    monkeypatch.setattr(sw.winapi, "show_in_explorer", lambda p: calls.append("folder"))
+    w = sw.SearchWindow(conn)
+    w.present()
+    w.box.setText("fesih")  # Enter, gecikmeli aramayı beklemeden çalıştırmalı
+    QTest.keyClick(w.box, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(w.box, Qt.Key.Key_Return)
+    assert calls == ["folder", "open"]
+    w.close()
+
+
 def test_settings_dialog_saves(qapp, indexed, tmp_path):
     from bulgu.ui.settings_dialog import SettingsDialog
 

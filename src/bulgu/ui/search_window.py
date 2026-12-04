@@ -124,7 +124,7 @@ class SearchWindow(QWidget):
         f.setPointSize(f.pointSize() + 3)
         self.box.setFont(f)
         self.box.textChanged.connect(self._schedule)
-        self.box.returnPressed.connect(self._open_current)
+        # Enter / Ctrl+Enter eventFilter'da: returnPressed Ctrl'yi ayırt etmiyor.
         self.box.installEventFilter(self)
         self._history_model = QStringListModel()
         completer = QCompleter(self._history_model, self)
@@ -165,7 +165,7 @@ class SearchWindow(QWidget):
         self.list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.list.setUniformItemSizes(False)
         self.list.setSpacing(1)
-        self.list.itemActivated.connect(lambda _i: self._open_current())
+        self.list.itemDoubleClicked.connect(lambda _i: self._open_current())
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.list.customContextMenuRequested.connect(self._context_menu)
         self.list.installEventFilter(self)
@@ -196,8 +196,6 @@ class SearchWindow(QWidget):
         self._timer.timeout.connect(self._run)
 
         for seq, slot in (
-            (QKeySequence("Ctrl+Return"), self._show_in_folder),
-            (QKeySequence("Ctrl+Enter"), self._show_in_folder),
             (QKeySequence("Escape"), self.hide),
             (QKeySequence("Ctrl+L"), self._focus_box),
             (QKeySequence("F1"), self._toggle_help),
@@ -329,6 +327,18 @@ class SearchWindow(QWidget):
 
         if event.type() == QEvent.Type.KeyPress:
             key, mods = event.key(), event.modifiers()
+            if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and obj in (self.box, self.list):
+                popup = self.box.completer().popup() if self.box.completer() else None
+                if obj is self.box and popup is not None and popup.isVisible():
+                    return False  # geçmiş önerisi seçiliyor
+                if self._timer.isActive():  # yazılan son harfin araması henüz koşmadı
+                    self._timer.stop()
+                    self._run()
+                if mods & Qt.KeyboardModifier.ControlModifier:
+                    self._show_in_folder()
+                else:
+                    self._open_current()
+                return True
             if obj is self.box and key in (Qt.Key.Key_Down, Qt.Key.Key_Up,
                                            Qt.Key.Key_PageDown, Qt.Key.Key_PageUp):
                 popup = self.box.completer().popup() if self.box.completer() else None
