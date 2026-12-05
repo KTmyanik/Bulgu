@@ -11,6 +11,12 @@ kısayolla (varsayılan `Ctrl+Alt+Space`) açılır.
 
 Tasarım ve kararlar: [docs/MIMARI.md](docs/MIMARI.md)
 
+## İndirme
+
+[Sürümler](https://github.com/KTmyanik/Bulgu/releases) sayfasından `Bulgu-0.1.0.zip` dosyasını
+indirin, bir klasöre açın ve `Bulgu.exe`'yi çalıştırın; kurulum gerekmez. Aynı klasör depoda
+`dist/Bulgu` altında da vardır. `Bulgu.exe` yanındaki `_internal` klasörüyle birlikte durmalıdır.
+
 ## Kullanım
 
 | Yazılan | Anlamı |

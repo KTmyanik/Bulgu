@@ -2,7 +2,8 @@
 __pycache__/
 *.pyc
 build/
-dist/
+dist/*
+!dist/Bulgu/
 .pytest_cache/
 *.egg-info/
 perf-data/
