@@ -408,6 +408,32 @@ Arama (medyan, 100 sonuç ve 40 sonucun vurgulu parçalarıyla):
   atlanır: adında geçenler ve en son indekslenenler gösterilir, kullanıcıya daraltma önerilir.
   Bunun bedeli: çok geniş sorgularda sıralama alakaya göre değil, yeniliğe göredir.
 
+Gerçek veri: geliştirici bilgisayarındaki kullanıcı profilinin tamamı (`C:\Users\<kullanıcı>`)
+kök olarak verildi. İlk deneme ve düzeltmelerden sonraki deneme:
+
+| Ölçüm | İlk deneme | Düzeltmelerden sonra |
+|---|---|---|
+| Dosya | 288.859 (7,4 GB) | 61.766 (3,6 GB) |
+| İlk indeksleme | 59 dk | 13 dk |
+| Değişiklik yokken tarama | 23 sn | 4,7 sn |
+| İndeks boyutu | 10,4 GB | 2,1 GB |
+| Okunamayan | 118 | 63 |
+| `kredi` araması | 812 ms | 111 ms |
+
+Bulunup düzeltilenler:
+
+- JSON'daki yarım emoji kaçışı (`"\ud83d"`) UTF-8'e yazılamadığı için bütün çalışmayı
+  durduruyordu. Metin temizleniyor; her dosya ayrı SAVEPOINT içinde yazılıyor, bir dosyanın
+  hatası yalnızca o dosyayı "okunamadı" yapıyor; UTF-8'e çevrilemeyen yollar atlanıyor.
+- Dosyaların %70'i (205 bin) anaconda3 paket klasöründen geliyordu. Varsayılan hariç tutmalara
+  paket ve araç önbellekleri eklendi (`anaconda3`, `site-packages`, `.npm`, `.cache`,
+  `.gradle`, `*.min.js` vb.).
+- 1 MB'tan büyük 518 dosya (çoğu JSON/JS) indeksin 2,1 GB'ını oluşturuyordu. Kod ve veri
+  dosyalarından (JSON, XML, betikler) en fazla 1 milyon karakter alınıyor; düz metin, Word,
+  PDF ve Excel bu sınıra girmez.
+- Vurgulu parça için 5 milyon karakterlik belge baştan sona normalleştiriliyordu (~650 ms).
+  Metin 256 KB'lık parçalar halinde açılıyor, 3 parça bulununca duruluyor.
+
 ### 12.6 İndeks şifrelemesi (değerlendirme)
 
 Sonuç: **MVP'de yapılmadı.** Nedenleri:
