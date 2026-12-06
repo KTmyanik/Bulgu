@@ -66,6 +66,7 @@ class Indexer:
         self._pool: WorkerPool | None = None
         self._summary = Summary()
         self._last_pause_check = 0.0
+        self.manual = False  # kullanıcı "Şimdi tara" dedi: pil ve tam ekran koşulları atlanır
         self.conn.execute("PRAGMA cache_size = -65536")  # 64 MB: büyük indekste yazma hızı
 
     # ---- yardımcılar --------------------------------------------------------------------
@@ -100,9 +101,9 @@ class Indexer:
         s = self.settings
         if self.pause.is_set():
             return "Duraklatıldı"
-        if s.pause_on_battery and winapi.on_battery():
-            return "Pil ile çalışıyor"
-        if s.pause_on_fullscreen and winapi.user_busy():
+        if not self.manual and s.pause_on_battery and winapi.battery_low():
+            return "Pil az ya da pil tasarrufu açık"
+        if not self.manual and s.pause_on_fullscreen and winapi.user_busy():
             return "Tam ekran uygulama ya da sunum açık"
         try:
             free = shutil.disk_usage(paths.app_dir()).free
@@ -127,7 +128,16 @@ class Indexer:
             stop.wait(3)
 
     # ---- tam tarama ---------------------------------------------------------------------
-    def run_full(self, stop: threading.Event | None = None, force_network: bool = False) -> Summary:
+    def run_full(self, stop: threading.Event | None = None, force_network: bool = False,
+                 manual: bool = False) -> Summary:
+        """Bütün kökleri eşitler. `manual`: kullanıcı başlattı, pil ve tam ekran beklenmez."""
+        self.manual = manual
+        try:
+            return self._run_full(stop, force_network)
+        finally:
+            self.manual = False
+
+    def _run_full(self, stop: threading.Event | None, force_network: bool) -> Summary:
         stop = stop or threading.Event()
         started = time.monotonic()
         self._summary = Summary()

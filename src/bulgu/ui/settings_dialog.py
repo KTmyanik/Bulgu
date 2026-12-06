@@ -164,7 +164,7 @@ class SettingsDialog(QDialog):
         self.workers.setRange(1, max(1, os.cpu_count() or 2))
         self.workers.setValue(s.workers)
         form.addRow("İşçi süreç sayısı", self.workers)
-        self.pause_battery = QCheckBox("Pil ile çalışırken indekslemeyi duraklat")
+        self.pause_battery = QCheckBox("Pil %30'un altındayken ya da pil tasarrufu açıkken duraklat")
         self.pause_battery.setChecked(s.pause_on_battery)
         form.addRow("", self.pause_battery)
         self.pause_full = QCheckBox("Tam ekran uygulama ya da sunum varken duraklat")

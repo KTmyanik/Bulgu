@@ -98,6 +98,25 @@ def on_battery() -> bool:
     return status.ACLineStatus == 0  # 0: pil, 1: prizde, 255: bilinmiyor
 
 
+def battery_low(threshold: int = 30) -> bool:
+    """Pille çalışırken pil `threshold` yüzdesinin altında ya da pil tasarrufu açık.
+
+    Yalnızca pille çalışmak duraklatma nedeni değildir: dizüstü bilgisayar çoğu zaman pille
+    kullanılır ve ilk indeksleme hiç başlamaz.
+    """
+    if not IS_WINDOWS:
+        return False
+    status = _SYSTEM_POWER_STATUS()
+    if not _kernel32.GetSystemPowerStatus(ctypes.byref(status)):
+        return False
+    if status.ACLineStatus != 0:
+        return False
+    if status.SystemStatusFlag == 1:  # pil tasarrufu açık
+        return True
+    pct = status.BatteryLifePercent
+    return pct != 255 and pct < threshold
+
+
 def user_busy() -> bool:
     """Tam ekran uygulama, sunum modu ya da "rahatsız etmeyin" açık."""
     if not IS_WINDOWS:

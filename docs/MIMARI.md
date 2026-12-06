@@ -349,7 +349,7 @@ bulunur, OneDrive'da olup olmamalarına bakılmaz.
 | Konu | Önlem |
 |---|---|
 | İlk indeksleme saatler sürebilir | Kaldığı yerden devam eder: kapatılıp açılınca baştan başlamaz. İşçi süreçler **düşük CPU ve G/Ç önceliğiyle** çalışır |
-| Bilgisayarı yavaşlatmamalı | Varsayılan 2 işçi süreç. Pil modunda ve tam ekran uygulama (sunum, toplantı) varken duraklar |
+| Bilgisayarı yavaşlatmamalı | Varsayılan 2 işçi süreç. Pil %30'un altındayken ya da pil tasarrufu açıkken ve tam ekran uygulama (sunum, toplantı) varken duraklar. Yalnızca pille çalışmak yetmez: ilk sürümde dizüstünde ilk indeksleme hiç başlamıyordu |
 | İndeks büyüklüğü (trigram) | Ölçülen: 250.000 dosya / 764 MB metin → 2,35 GB (bkz. 12.5). Ayarlarda boyut ve dosya türüne göre dağılım gösterilir, disk 2 GB'ın altına inince indeksleme durur |
 | Büyük Excel ve log dosyaları | Tür başına sınır: XLSX 200.000 hücre, LOG/CSV 20 MB. Sınırı aşan dosya "kısmi" indekslenir |
 | Arama hızı | 250.000 dosyada hedef 500 ms; ölçülen 30–430 ms (bkz. 12.5). Arama ayrı iş parçacığında çalışır, yazarken arayüz donmaz |

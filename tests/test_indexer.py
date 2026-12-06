@@ -229,3 +229,17 @@ def test_one_failing_write_does_not_stop_the_run(env, monkeypatch):
     assert s.failed == 1 and s.indexed == len(files) - 1
     assert repo.get_file(conn, str(files["txt"])).reason == base.ERROR
     assert names(conn, "fesih") == ["sozlesme.pdf"]
+
+
+def test_battery_pause_only_when_low_and_manual_scan_ignores_it(env, monkeypatch):
+    from bulgu import winapi
+
+    root, files, conn, ix = env
+    ix.settings.pause_on_battery = True
+    monkeypatch.setattr(winapi, "battery_low", lambda threshold=30: False)
+    assert ix.auto_pause_reason() is None  # pille ama pil yeterli: çalışır
+    monkeypatch.setattr(winapi, "battery_low", lambda threshold=30: True)
+    assert ix.auto_pause_reason()
+    s = ix.run_full(manual=True)  # "Şimdi tara": pili beklemez
+    assert s.indexed == len(files)
+    assert ix.auto_pause_reason()  # elle tarama bitince koşul yeniden geçerli

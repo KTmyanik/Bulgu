@@ -42,6 +42,7 @@ class IndexService(QObject):
         self._thread.start()
 
     def full_scan(self, force_network: bool = False) -> None:
+        """`force_network`: kullanıcı başlattı (ağ klasörleri de taranır, pil beklenmez)."""
         self._queue.put(("full", force_network))
 
     def changes(self, items: list[tuple[str, str, str | None]]) -> None:
@@ -114,7 +115,7 @@ class IndexService(QObject):
             self._last_full = time.monotonic()
             # Kuyruktaki fazladan tam taramalar birleştirilir.
             force = arg or self._drain_kind("full")
-            summary = ix.run_full(self._abort_or_stop(), force_network=force)
+            summary = ix.run_full(self._abort_or_stop(), force_network=force, manual=force)
         else:  # changes
             items = list(arg) + self._drain_kind("changes", collect=True)
             summary = ix.process_changes(items, self._abort_or_stop())

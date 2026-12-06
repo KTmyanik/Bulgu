@@ -13,7 +13,7 @@ Tasarım ve kararlar: [docs/MIMARI.md](docs/MIMARI.md)
 
 ## İndirme
 
-[Sürümler](https://github.com/KTmyanik/Bulgu/releases) sayfasından `Bulgu-0.1.0.zip` dosyasını
+[Sürümler](https://github.com/KTmyanik/Bulgu/releases) sayfasından `Bulgu-0.1.1.zip` dosyasını
 indirin, bir klasöre açın ve `Bulgu.exe`'yi çalıştırın; kurulum gerekmez. Aynı klasör depoda
 `dist/Bulgu` altında da vardır. `Bulgu.exe` yanındaki `_internal` klasörüyle birlikte durmalıdır.
 
@@ -37,8 +37,9 @@ hariç tutma kuralları ve diğer ayarlar tepsi menüsündeki **Ayarlar**'dadır
 
 ### Bilinmesi gerekenler
 
-- **İlk indeksleme uzun sürebilir.** Düşük öncelikle çalışır; pil ile çalışırken, tam ekran
-  uygulama ya da sunum açıkken ve diskte 2 GB'tan az yer kaldığında kendiliğinden duraklar.
+- **İlk indeksleme uzun sürebilir.** Düşük öncelikle çalışır; pil %30'un altına indiğinde
+  ya da pil tasarrufu açıkken, tam ekran uygulama ya da sunum açıkken ve diskte 2 GB'tan az yer
+  kaldığında kendiliğinden duraklar. **Şimdi tara** pil ve tam ekran koşullarını beklemez.
   Kapatıp açınca kaldığı yerden devam eder.
 - **Değişiklikler kendiliğinden yansır.** Klasörler izlenir; ayrıca açılışta ve 6 saatte bir
   uzlaştırma taraması yapılır. Değişmeyen dosyalar yeniden okunmaz.
