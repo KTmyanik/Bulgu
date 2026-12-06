@@ -243,3 +243,39 @@ def test_battery_pause_only_when_low_and_manual_scan_ignores_it(env, monkeypatch
     s = ix.run_full(manual=True)  # "Şimdi tara": pili beklemez
     assert s.indexed == len(files)
     assert ix.auto_pause_reason()  # elle tarama bitince koşul yeniden geçerli
+
+
+def test_old_wall_clock_timeouts_are_retried_after_upgrade(env, tmp_path):
+    root, files, conn, ix = env
+    ix.run_full()
+    row = repo.get_file(conn, str(files["xlsx"]))
+    # 0.1.1'deki gibi: pille kısılan işçi saat süresini aştı, dosya "okunamadı" kaldı.
+    conn.execute("UPDATE files SET status = ?, reason = ? WHERE id = ?",
+                 (repo.FAILED, base.TIMEOUT, row.id))
+    conn.execute("DELETE FROM contents WHERE file_id = ?", (row.id,))
+    conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('timeout_s', '30')")
+    conn.execute("PRAGMA user_version = 1")
+    conn.commit()
+    db.connect(tmp_path / "bulgu.db").close()  # açılışta v2 geçişi çalışır
+    assert config.load(conn).timeout_s == 120
+    s = ix.run_full()
+    assert s.indexed == 1
+    assert repo.get_file(conn, str(files["xlsx"])).status == repo.INDEXED
+    assert names(conn, "personel") == ["Bütçe 2026.xlsx"]
+
+
+def test_cheap_files_are_extracted_first(env, monkeypatch):
+    root, files, conn, ix = env
+    import bulgu.indexer as indexer_mod
+
+    order = []
+    real = indexer_mod.Indexer._extract_all
+
+    def spy(self, root_, work, stop):
+        order.extend(e.name for e, _ in work)
+        return real(self, root_, work, stop)
+
+    monkeypatch.setattr(indexer_mod.Indexer, "_extract_all", spy)
+    ix.run_full()
+    assert order.index("notlar.txt") < order.index("sozlesme.pdf")
+    assert order[-1] in ("sozlesme.pdf", "Bütçe 2026.xlsx", "Kredi Risk Raporu.docx")

@@ -3,6 +3,11 @@
 Bozuk bir belge bir kütüphaneyi kilitleyebilir ya da belleği tüketebilir. Bu yüzden her
 çıkarma ayrı bir süreçte, zaman aşımıyla yapılır; süreyi aşan işçi öldürülüp yenisi başlatılır.
 İşçiler düşük CPU/G/Ç önceliğiyle (Windows arka plan modu) çalışır.
+
+Süre sınırı işlemci süresiyle ölçülür, saat süresiyle değil: pille çalışırken ya da makine
+meşgulken Windows arka plan süreçlerine çok az işlemci verir; saat süresiyle ölçülseydi büyük
+ama sağlam dosyalar "süre aşıldı" sayılırdı. Takılıp işlemci de harcamayan durumlar (ör. ağ
+dosyasında bekleme) için ayrıca uzun bir saat sınırı vardır.
 """
 from __future__ import annotations
 
@@ -97,13 +102,17 @@ def _worker_main(conn: Connection, limits: dict) -> None:
 
 
 class _Slot:
-    def __init__(self, ctx, limits: dict) -> None:
+    def __init__(self, ctx, limits: dict, target=None) -> None:
         self.parent, child = ctx.Pipe()
-        self.proc = ctx.Process(target=_worker_main, args=(child, limits), daemon=True)
+        self.proc = ctx.Process(target=target or _worker_main, args=(child, limits), daemon=True)
         self.proc.start()
         child.close()
         self.task: Task | None = None
         self.started = 0.0
+        self.cpu_start = 0.0
+
+    def cpu(self) -> float | None:
+        return winapi.process_cpu_seconds(self.proc.sentinel)
 
     def kill(self) -> None:
         try:
@@ -115,11 +124,16 @@ class _Slot:
 
 
 class WorkerPool:
-    def __init__(self, workers: int, limits: Limits, timeout_s: float) -> None:
+    def __init__(self, workers: int, limits: Limits, timeout_s: float,
+                 hang_s: float | None = None, target=None) -> None:
         self._ctx = mp.get_context("spawn")
+        self._target = target  # testler için: işçi süreç işlevi
         self._limits = asdict(limits)
-        self._timeout = timeout_s
-        self._slots = [_Slot(self._ctx, self._limits) for _ in range(max(1, workers))]
+        self._timeout = timeout_s  # işlemci süresi
+        self._hang = hang_s if hang_s is not None else max(timeout_s * 5, 600)  # saat süresi
+        self._slots = [
+            _Slot(self._ctx, self._limits, self._target) for _ in range(max(1, workers))
+        ]
 
     @property
     def free(self) -> int:
@@ -133,6 +147,7 @@ class WorkerPool:
         for slot in self._slots:
             if slot.task is None:
                 slot.task, slot.started = task, time.monotonic()
+                slot.cpu_start = slot.cpu() or 0.0
                 slot.parent.send(asdict(task))
                 return
         raise RuntimeError("boş işçi yok")
@@ -151,15 +166,26 @@ class WorkerPool:
                     results.append(self._restart(slot, base.ERROR, "işçi süreç kapandı"))
         now = time.monotonic()
         for slot in self._slots:
-            if slot.task is not None and now - slot.started > self._timeout:
-                results.append(self._restart(slot, base.TIMEOUT))
+            if slot.task is None:
+                continue
+            wall = now - slot.started
+            if wall <= self._timeout:
+                continue  # işlemci süresi saat süresini geçemez: sormaya gerek yok
+            cpu = slot.cpu()
+            if cpu is None:  # ölçülemiyorsa (Windows dışı) saat süresi
+                if wall > self._timeout:
+                    results.append(self._restart(slot, base.TIMEOUT))
+            elif cpu - slot.cpu_start > self._timeout:
+                results.append(self._restart(slot, base.TIMEOUT, "işlemci süresi"))
+            elif wall > self._hang:
+                results.append(self._restart(slot, base.TIMEOUT, "yanıt vermedi"))
         return results
 
     def _restart(self, slot: _Slot, reason: str, detail: str = "") -> Result:
         task = slot.task
         slot.kill()
         i = self._slots.index(slot)
-        self._slots[i] = _Slot(self._ctx, self._limits)
+        self._slots[i] = _Slot(self._ctx, self._limits, self._target)
         return Result(task.id, task.path, reason=reason, detail=detail)
 
     def close(self) -> None:

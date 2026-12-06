@@ -45,6 +45,8 @@ if IS_WINDOWS:
     _kernel32.GetCurrentProcess.restype = wintypes.HANDLE
     _kernel32.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
     _kernel32.SetPriorityClass.restype = wintypes.BOOL
+    _kernel32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+    _kernel32.GetProcessTimes.restype = wintypes.BOOL
 
     class _SYSTEM_POWER_STATUS(ctypes.Structure):
         _fields_ = [
@@ -126,6 +128,20 @@ def user_busy() -> bool:
         return False
     # 2: QUNS_BUSY (tam ekran), 3: D3D tam ekran (oyun/video), 4: sunum modu
     return state.value in (2, 3, 4)
+
+
+def process_cpu_seconds(handle: int) -> float | None:
+    """Sürecin harcadığı işlemci süresi (kullanıcı + çekirdek); okunamazsa None."""
+    if not IS_WINDOWS:
+        return None
+    t = [wintypes.FILETIME() for _ in range(4)]
+    if not _kernel32.GetProcessTimes(handle, *(ctypes.byref(x) for x in t)):
+        return None
+
+    def ticks(ft: wintypes.FILETIME) -> int:
+        return (ft.dwHighDateTime << 32) | ft.dwLowDateTime
+
+    return (ticks(t[2]) + ticks(t[3])) / 1e7  # 100 ns birimleri
 
 
 def enter_background_mode() -> None:

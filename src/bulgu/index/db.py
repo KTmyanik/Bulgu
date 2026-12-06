@@ -58,6 +58,17 @@ _MIGRATIONS: list[str] = [
         value  TEXT NOT NULL
     );
     """,
+    # v2: 0.1.1'e kadar süre sınırı saat süresiyle ölçülüyordu; pille çalışırken sağlam dosyalar
+    # da "süre aşıldı" sayıldı. Boyut geçersiz yapılır: sonraki taramada yeniden okunurlar.
+    """
+    UPDATE files SET size = -1 WHERE reason = 'timeout';
+    """,
+    # v3: varsayılan süre sınırı 30 → 120 sn işlemci süresi (kullanıcı değiştirmediyse); süre
+    # aşan dosyalar yeni sınırla yeniden denenir.
+    """
+    UPDATE settings SET value = '120' WHERE key = 'timeout_s' AND value = '30';
+    UPDATE files SET size = -1 WHERE reason = 'timeout';
+    """,
 ]
 
 SCHEMA_VERSION = len(_MIGRATIONS)

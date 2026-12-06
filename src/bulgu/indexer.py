@@ -322,6 +322,7 @@ class Indexer:
         # Yeni dosyalar hemen "bekliyor" olarak eklenir: adlarıyla hemen aranabilirler ve
         # uygulama kapanırsa bir sonraki açılışta kaldıkları yerden devam edilir.
         work: list[tuple[Entry, str | None]] = []
+        retry: set[str] = set()  # daha önce okunamamış dosyalar: en sona
         with self.conn:
             for e in new:
                 if self._handle_without_extraction(root, e):
@@ -335,6 +336,12 @@ class Indexer:
                     continue
                 expected = old.hash if old.status in (repo.INDEXED, repo.PARTIAL) else None
                 work.append((e, expected))
+                if old.status == repo.FAILED:
+                    retry.add(e.path)
+
+        # Ucuz dosyalar önce: dosyaların çoğu birkaç dakikada aranabilir olur, ağır PDF'ler ve
+        # daha önce okunamamış dosyalar sona kalır.
+        work.sort(key=lambda w: (w[0].path in retry, _cost(w[0])))
 
         # 3) çıkar + 4) yaz
         if work and not self._extract_all(root, work, stop):
@@ -449,6 +456,14 @@ class Indexer:
             repo.upsert_file(self.conn, status=status, reason=reason, text=res.text,
                              **common)
             s.indexed += 1
+
+
+# Bayt başına göreli okuma maliyeti (ölçüm: PDF düz metinden kat kat yavaş).
+_COST_WEIGHT = {"pdf": 20, "xlsx": 5, "xlsm": 5, "docx": 3}
+
+
+def _cost(e: Entry) -> int:
+    return e.size * _COST_WEIGHT.get(e.ext, 1)
 
 
 def _is_under(child: str, parent: str) -> bool:

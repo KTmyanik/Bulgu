@@ -154,7 +154,11 @@ Indexer (QThread) ── tarama ──► iş kuyruğu
 | XLSX | Her hücre için `Sayfa!Hücre: değer` | Formül değil, kayıtlı değer. Satır sınırı ayarlanabilir |
 
 **Genel sınırlar (ayarlanabilir):** dosya en fazla 50 MB, çıkarılan metin dosya başına en fazla
-5 milyon karakter, zaman aşımı dosya başına 30 sn.
+5 milyon karakter, zaman aşımı dosya başına 120 sn **işlemci süresi** (saat süresiyle en fazla
+10 dk; pilde Windows arka plan süreçlerini yavaş çekirdeklerde çalıştırır, aynı iş 3-4 kat
+işlemci süresi tutar). İlk sürüm saat süresiyle ölçüyordu: pille çalışırken Windows arka plan süreçlerine çok
+az işlemci verdiği için büyük ama sağlam Excel/PDF dosyaları "süre aşıldı" sayılıyordu. Böyle
+işaretlenmiş dosyalar v2 geçişiyle yeniden okunur.
 
 Sınır aşıldığında dosya atlanmaz: o noktaya kadar okunan metin indekslenir ve dosya
 "kısmi" olarak işaretlenir.

@@ -55,7 +55,9 @@ class Settings:
     max_text_mb: int = 20  # TXT/LOG/CSV gibi düz metinde okunacak en fazla bayt
     max_chars: int = 5_000_000  # dosya başına indekslenecek en fazla karakter
     xlsx_max_cells: int = 200_000
-    timeout_s: int = 30  # dosya başına metin çıkarma süresi
+    # Dosya başına metin çıkarma: işlemci süresi (sn). Pilde Windows arka plan süreçlerini
+    # yavaş çekirdeklerde çalıştırır; aynı iş 3-4 kat işlemci süresi tutabilir.
+    timeout_s: int = 120
     pause_on_battery: bool = True
     pause_on_fullscreen: bool = True
     min_free_gb: float = 2.0
